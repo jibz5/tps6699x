@@ -132,7 +132,7 @@ impl<B: I2c> Tps6699x<B> {
 
         // Confirm we're in the correct mode
         let mode = self.get_mode().await?;
-        if mode != Mode::F211 {
+        if mode != Mode::F211 && mode != Mode::Boot {
             error!("Failed to enter firmware update mode, mode: {:?}", mode);
             return Err(PdError::InvalidMode.into());
         }
@@ -271,24 +271,28 @@ mod test {
 
     #[tokio::test]
     async fn test_execute_tfus() {
-        let mut tps6699x = Tps6699x::new_tps66994(Mock::new(&[]), ADDR0);
-        let mut delay = Delay {};
-        let mut transactions = Vec::new();
+        for (mode, accepted) in [
+            (Mode::F211, true),
+            (Mode::Boot, true),
+            (Mode::App0, false),
+            (Mode::App1, false),
+            (Mode::Wtpr, false),
+        ] {
+            let transactions = [
+                create_register_write(PORT0_ADDR0, 0x08, (Command::Tfus as u32).to_le_bytes()),
+                create_register_read(PORT0_ADDR0, 0x03, (mode as u32).to_le_bytes()),
+            ];
+            let mut tps6699x = Tps6699x::new_tps66994(Mock::new(&transactions), ADDR0);
+            let result = tps6699x.execute_tfus(&mut Delay {}).await;
+            tps6699x.bus.done();
 
-        transactions.push(create_register_write(
-            PORT0_ADDR0,
-            0x08,
-            (Command::Tfus as u32).to_le_bytes(),
-        ));
-        transactions.push(create_register_read(
-            PORT0_ADDR0,
-            0x03,
-            (Mode::F211 as u32).to_le_bytes(),
-        ));
-        tps6699x.bus.update_expectations(&transactions);
-
-        tps6699x.execute_tfus(&mut delay).await.unwrap();
-        tps6699x.bus.done();
+            let expected = if accepted {
+                Ok(())
+            } else {
+                Err(Error::Pd(PdError::InvalidMode))
+            };
+            assert_eq!(result, expected, "mode: {mode:?}");
+        }
     }
 
     #[tokio::test]
