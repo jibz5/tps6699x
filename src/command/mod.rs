@@ -356,7 +356,7 @@ impl Encode for ResetArgs {
 }
 
 /// Delay for completion of TFUs command
-pub(crate) const TFUS_DELAY_MS: u32 = 700;
+pub(crate) const TFUS_DELAY_MS: u32 = 600;
 /// Length of TFUi arguments
 #[allow(dead_code)]
 pub(crate) const TFUI_ARGS_LEN: usize = 8;
